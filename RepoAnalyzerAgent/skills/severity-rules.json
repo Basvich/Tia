@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "architecture": "high",
+    "security": "critical",
+    "performance": "medium",
+    "style": "low"
+  }
+}
