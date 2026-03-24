@@ -1,5 +1,13 @@
 # Readme
 
+## Introducción
+
+Comandos para crear:
+
+- `mkdir RepoAnalyzerAgent && cd RepoAnalyzerAgent`
+- `npm init -y --init-type module`
+- `npm init -y --init-type module`
+
 ### Mejoras futuras
 
 En el futuro, mirar la carga de skills condicionalmente:

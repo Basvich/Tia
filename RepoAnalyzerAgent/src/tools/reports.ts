@@ -18,17 +18,23 @@ export const extractMarkdownChapter = {
   },
   handler: async ({ report, chapterName }: { report: string, chapterName: string }) => {
     const lines = report.split("\n");
-    // Buscar el encabezado de nivel 3 que contenga el nombre del capítulo
-    const chapterRegex = new RegExp(`^### \\d+\\. \\s*${chapterName.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}`, 'i');
+
+    // Buscar cualquier encabezado (cualquier nivel) que contenga el nombre del capítulo (coincidencia parcial)
+    const escapedName = chapterName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const chapterRegex = new RegExp(`^(#{1,6})\\s+.*${escapedName}`, 'i');
     const startIndex = lines.findIndex(l => chapterRegex.test(l.trim()));
 
     if (startIndex === -1) {
       return { chapter: null, error: `Capítulo '${chapterName}' no encontrado` };
     }
 
-    // Buscar el siguiente encabezado de nivel 3
+    // Detectar el nivel del encabezado encontrado
+    const headingLevelMatch = lines[startIndex].trim().match(/^(#{1,6})/);
+    const headingLevel = headingLevelMatch ? headingLevelMatch[1].length : 1;
+    const nextChapterRegex = new RegExp(`^#{1,${headingLevel}}\\s`);
+
+    // Buscar el siguiente encabezado del mismo nivel o superior
     let endIndex = lines.length;
-    const nextChapterRegex = /^### \d+\./;
     for (let i = startIndex + 1; i < lines.length; i++) {
       if (nextChapterRegex.test(lines[i].trim())) {
         endIndex = i;
@@ -51,7 +57,7 @@ export const generateDynamicSkill = {
     required: ["chapterContent"]
   },
   handler: async ({ chapterContent }: { chapterContent: string }) => {
-    const skillDir = path.join(process.cwd(), "skills", "generated");
+    const skillDir = path.join(process.cwd(), "outSamples");
     await fs.mkdir(skillDir, { recursive: true });
 
     const filename = `architecture-context-${Date.now()}.md`;
