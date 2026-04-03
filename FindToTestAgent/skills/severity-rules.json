@@ -1,0 +1,99 @@
+{
+  "name": "severity-rules",
+  "description": "Severity rules for prioritizing .NET test candidates. Used by the FindToTest agent to score and rank classes and methods.",
+  "version": "1.0.0",
+  "rules": {
+    "HIGH": {
+      "description": "Immediate test candidates. High business impact and high risk.",
+      "conditions": [
+        "Cyclomatic complexity > 10",
+        "Public method with zero test coverage in a Domain or Application layer class",
+        "God Class: more than 10 public methods or more than 300 lines",
+        "Class with 5 or more constructor-injected dependencies and no tests",
+        "Method containing nested try/catch (depth > 1) with no tests",
+        "Static method with branching logic in a business-critical path",
+        "State machine logic (switch/if chains over an enum) with no tests"
+      ],
+      "scoreThreshold": 75
+    },
+    "MEDIUM": {
+      "description": "Important test candidates. Should be tested in the next sprint.",
+      "conditions": [
+        "Cyclomatic complexity between 5 and 10",
+        "Public method with zero test coverage in a Services or Controllers layer",
+        "Class with 3 or 4 constructor-injected dependencies and no tests",
+        "Method using DateTime.Now or DateTimeOffset.UtcNow with branching logic",
+        "LINQ queries with complex Where/Select chains over domain collections",
+        "Async methods with CancellationToken handling and no tests",
+        "Methods with catch-all Exception handlers"
+      ],
+      "scoreThreshold": 40
+    },
+    "LOW": {
+      "description": "Nice-to-have test candidates. Lower risk or lower business value.",
+      "conditions": [
+        "Cyclomatic complexity between 2 and 5 in Infrastructure layer",
+        "Simple DTOs with validation attributes",
+        "Extension methods with simple transformations",
+        "AutoMapper profiles with conditional mapping logic",
+        "Repository implementations wrapping simple CRUD over EF Core",
+        "Controllers with thin pass-through logic"
+      ],
+      "scoreThreshold": 0
+    }
+  },
+  "scoringWeights": {
+    "cyclomaticComplexity": {
+      "description": "Weight applied per unit of cyclomatic complexity above threshold",
+      "perUnit": 5,
+      "threshold": 5
+    },
+    "zeroCoverage": {
+      "description": "Base score added when a method has 0% test coverage",
+      "score": 30
+    },
+    "domainLayer": {
+      "description": "Multiplier applied to scores for Domain or Application layer candidates",
+      "multiplier": 1.5
+    },
+    "dependencyCount": {
+      "description": "Score added per injected dependency above minimum",
+      "perDependency": 8,
+      "minimum": 3
+    },
+    "publicMethodCount": {
+      "description": "Score added per public method above threshold",
+      "perMethod": 3,
+      "threshold": 5
+    },
+    "exceptionHandlingComplexity": {
+      "description": "Score added for complex exception handling patterns",
+      "nestedTryCatch": 15,
+      "catchAll": 10,
+      "swallowedException": 20
+    }
+  },
+  "skipPatterns": {
+    "description": "File and class patterns to always exclude from analysis",
+    "filePatterns": [
+      "*.Designer.cs",
+      "*Migration*.cs",
+      "*.g.cs",
+      "*AssemblyInfo.cs",
+      "*GlobalSuppressions.cs"
+    ],
+    "classNamePatterns": [
+      "*DbContext",
+      "*MappingProfile",
+      "*AutoMapperProfile",
+      "*DependencyInjection",
+      "*ServiceCollectionExtensions",
+      "*Startup",
+      "*Program"
+    ],
+    "namespacePatterns": [
+      "*.Migrations.*",
+      "*.Migrations"
+    ]
+  }
+}
