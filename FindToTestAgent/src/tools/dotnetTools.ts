@@ -1,5 +1,7 @@
 import { defineTool } from "@github/copilot-sdk";
 import { z } from "zod";
+import { spawn } from "child_process";
+import { resolve as resolvePath } from "path";
 
 const NOT_IMPLEMENTED = (toolName: string, args: unknown) =>
   ({
@@ -26,7 +28,57 @@ export const dotnetBuildTool = defineTool("dotnet_build", {
       .default("Debug")
       .describe("Build configuration. Defaults to Debug."),
   }),
-  handler: async (args) => NOT_IMPLEMENTED("dotnet_build", args),
+  handler: async (args) => {
+    try {
+      const { solutionPath, configuration = "Debug" } = args as any;
+      if (!solutionPath) {
+        return {
+          textResultForLlm: "[ERROR] 'solutionPath' is required for dotnet_build.",
+          resultType: "failure" as const,
+          error: "missing_argument:solutionPath",
+        };
+      }
+
+      const resolved = resolvePath(process.cwd(), solutionPath);
+      const cmdArgs = ["build", resolved, "-c", configuration];
+
+      const proc = spawn("dotnet", cmdArgs, { shell: true });
+
+      let stdout = "";
+      let stderr = "";
+
+      proc.stdout?.on("data", (d) => {
+        stdout += d.toString();
+      });
+      proc.stderr?.on("data", (d) => {
+        stderr += d.toString();
+      });
+
+      const exitCode: number = await new Promise((resolve, reject) => {
+        proc.on("error", (err) => reject(err));
+        proc.on("close", (code) => resolve(code ?? 0));
+      });
+
+      const max = 20000;
+      const truncate = (s: string) =>
+        s.length > max ? s.slice(0, max) + `\n\n[Output truncated, total ${s.length} chars]` : s;
+
+      const text = `${exitCode === 0 ? "Build succeeded" : "Build failed"} for '${resolved}' (exit code ${exitCode}).\n\nSTDOUT:\n${truncate(stdout)}\n\nSTDERR:\n${truncate(stderr)}`;
+
+      return {
+        textResultForLlm: text,
+        resultType: exitCode === 0 ? ("success" as const) : ("failure" as const),
+        sessionLog: stdout + "\n" + stderr,
+        toolTelemetry: { exitCode, configuration },
+      };
+    } catch (err: any) {
+      return {
+        textResultForLlm: `[ERROR] dotnet_build failed to start: ${String(err)}`,
+        resultType: "failure" as const,
+        error: String(err),
+      };
+    }
+  },
 });
 
 /**
@@ -54,7 +106,79 @@ export const dotnetTestTool = defineTool("dotnet_test", {
         "If true, skip building before running tests (useful if dotnet_build was already called). Defaults to false."
       ),
   }),
-  handler: async (args) => NOT_IMPLEMENTED("dotnet_test", args),
+  handler: async (args) => {
+    try {
+      const { projectPath, filter, noBuild = false } = args as any;
+      if (!projectPath) {
+        return {
+          textResultForLlm: "[ERROR] 'projectPath' is required for dotnet_test.",
+          resultType: "failure" as const,
+          error: "missing_argument:projectPath",
+        };
+      }
+
+      const resolved = resolvePath(process.cwd(), projectPath);
+      const cmdArgs: string[] = ["test", resolved];
+      if (noBuild) cmdArgs.push("--no-build");
+      if (filter) cmdArgs.push("--filter", String(filter));
+
+      const proc = spawn("dotnet", cmdArgs, { shell: true });
+
+      let stdout = "";
+      let stderr = "";
+
+      proc.stdout?.on("data", (d) => {
+        stdout += d.toString();
+      });
+      proc.stderr?.on("data", (d) => {
+        stderr += d.toString();
+      });
+
+      const exitCode: number = await new Promise((resolve, reject) => {
+        proc.on("error", (err) => reject(err));
+        proc.on("close", (code) => resolve(code ?? 0));
+      });
+
+      // Try to parse test counts from stdout
+      const parseNumber = (regexes: RegExp[]) => {
+        for (const r of regexes) {
+          const m = stdout.match(r);
+          if (m && m[1]) return Number(m[1]);
+        }
+        return null as number | null;
+      };
+
+      const passed = parseNumber([/Passed\s*:\s*(\d+)/i, /Passed!.*Passed:\s*(\d+)/i, /passed\s*:\s*(\d+)/i]);
+      const failed = parseNumber([/Failed\s*:\s*(\d+)/i, /failed\s*:\s*(\d+)/i]);
+      const skipped = parseNumber([/Skipped\s*:\s*(\d+)/i, /skipped\s*:\s*(\d+)/i]);
+      const total = parseNumber([/Total\s*:\s*(\d+)/i, /Total tests\s*:\s*(\d+)/i, /Total:\s*(\d+)/i]);
+
+      const max = 20000;
+      const truncate = (s: string) =>
+        s.length > max ? s.slice(0, max) + `\n\n[Output truncated, total ${s.length} chars]` : s;
+
+      const summary = [] as string[];
+      summary.push(`${exitCode === 0 ? "Tests passed" : "Tests finished (failures)"} for '${resolved}' (exit code ${exitCode}).`);
+      if (passed !== null || failed !== null || skipped !== null || total !== null) {
+        summary.push(`Summary: Passed=${passed ?? "?"}, Failed=${failed ?? "?"}, Skipped=${skipped ?? "?"}, Total=${total ?? "?"}`);
+      }
+
+      const text = `${summary.join(" ")}\n\nSTDOUT:\n${truncate(stdout)}\n\nSTDERR:\n${truncate(stderr)}`;
+
+      return {
+        textResultForLlm: text,
+        resultType: exitCode === 0 ? ("success" as const) : ("failure" as const),
+        sessionLog: stdout + "\n" + stderr,
+        toolTelemetry: { exitCode, passed, failed, skipped, total, noBuild, filter },
+      };
+    } catch (err: any) {
+      return {
+        textResultForLlm: `[ERROR] dotnet_test failed to start: ${String(err)}`,
+        resultType: "failure" as const,
+        error: String(err),
+      };
+    }
+  },
 });
 
 /**

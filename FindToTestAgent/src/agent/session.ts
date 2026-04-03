@@ -25,7 +25,7 @@ export async function createAnalysisSession(
   repoPath: string
 ): Promise<CopilotSession> {
   const session = await client.createSession({
-    
+    model: "gpt-4.1",
     // Tools available to the model during the analysis
     tools: ALL_TOOLS,
 
